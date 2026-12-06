@@ -1,0 +1,110 @@
+name: Gerar rede Vale do Cafe
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-vale-do-cafe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gerar geometria roteada
+        shell: python
+        run: |
+          import json, math, urllib.parse, urllib.request
+          from pathlib import Path
+
+          points = {
+              "barra": (-43.8269, -22.4715),
+              "ipiabas": (-43.87111, -22.37694),
+              "conservatoria": (-43.9275, -22.28944),
+              "valenca": (-43.7129, -22.2445),
+              "barao": (-43.68333, -22.34667),
+              "vassouras": (-43.6686, -22.4059),
+              "mendes": (-43.7322, -22.5261),
+              "paulo_frontin": (-43.6827, -22.5498),
+              "miguel_pereira": (-43.4689, -22.4538),
+              "paty": (-43.4186, -22.4286),
+          }
+
+          routes = [
+              ["barra", "ipiabas", "conservatoria", "valenca"],
+              ["barra", "vassouras", "barao", "valenca"],
+              ["vassouras", "mendes", "paulo_frontin", "miguel_pereira", "paty"],
+          ]
+
+          def osrm_route(names):
+              coords = ";".join(f"{points[n][0]},{points[n][1]}" for n in names)
+              url = f"https://router.project-osrm.org/route/v1/driving/{coords}?overview=full&geometries=geojson&steps=false"
+              req = urllib.request.Request(url, headers={"User-Agent":"MinhasViagens/1.0"})
+              with urllib.request.urlopen(req, timeout=45) as res:
+                  data = json.load(res)
+              if data.get("code") != "Ok" or not data.get("routes"):
+                  raise RuntimeError(f"OSRM falhou para {names}: {data.get('code')}")
+              route = data["routes"][0]
+              return route["geometry"]["coordinates"], route["distance"] / 1000
+
+          def encode(coords, precision=5):
+              factor = 10 ** precision
+              out = []
+              prev_lat = prev_lng = 0
+              def enc(num):
+                  num = ~(num << 1) if num < 0 else (num << 1)
+                  chars = []
+                  while num >= 0x20:
+                      chars.append(chr((0x20 | (num & 0x1f)) + 63))
+                      num >>= 5
+                  chars.append(chr(num + 63))
+                  return "".join(chars)
+              for lng, lat in coords:
+                  ilat, ilng = round(lat*factor), round(lng*factor)
+                  out.append(enc(ilat-prev_lat)); out.append(enc(ilng-prev_lng))
+                  prev_lat, prev_lng = ilat, ilng
+              return "".join(out)
+
+          encoded = []
+          total = 0.0
+          south=west=float("inf")
+          north=east=float("-inf")
+          for names in routes:
+              coords, km = osrm_route(names)
+              total += km
+              encoded.append(encode(coords))
+              for lng,lat in coords:
+                  south=min(south,lat); north=max(north,lat)
+                  west=min(west,lng); east=max(east,lng)
+
+          payload = {
+              "kind":"iconic_route_geometry",
+              "schema":"iconic-route-polyline5-v1",
+              "id":"vale-do-cafe-fluminense",
+              "precision":5,
+              "encodedLines":encoded,
+              "totalKm":round(total,3),
+              "bounds":[[south,west],[north,east]],
+              "sourceType":"regional-routed-network",
+              "vehicleRoute":True,
+              "sourceUrl":"https://www.turismo.rj.gov.br/regioes/vale-do-cafe/",
+              "routeNote":"Rede viária principal do Vale do Café com Barra do Piraí como nó de partida, ligando Ipiabas, Conservatória, Valença, Barão de Juparanã, Vassouras, Mendes, Engenheiro Paulo de Frontin, Miguel Pereira e Paty do Alferes."
+          }
+          out=Path("iconic-routes/v1/vale-do-cafe-fluminense.json")
+          out.write_text(json.dumps(payload, ensure_ascii=False, separators=(",",":")), encoding="utf-8")
+          print(f"Gerado: {payload['totalKm']} km em {len(encoded)} eixos")
+      - name: Publicar geometria
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add iconic-routes/v1/vale-do-cafe-fluminense.json
+          if git diff --cached --quiet; then
+            echo "Sem mudanças"
+            exit 0
+          fi
+          git commit -m "fix: ampliar Vale do Cafe como rede regional"
+          git push

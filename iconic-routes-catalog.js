@@ -58,14 +58,14 @@
     route("serra-da-macaca", "Serra da Macaca — Estrada Parque Carlos Botelho", "Estrada-parque", "São Paulo", { roadRefs: ["SP-139"] }),
     route("estrada-parque-pantanal", "Estrada Parque Pantanal", "Estrada-parque", "Mato Grosso do Sul", { long: true, roadRefs: ["MS-184", "MS-228"] }),
     route("rio-santos", "Rio–Santos", "Litorânea", "SP e RJ", { long: true, roadRefs: ["BR-101", "SP-055"] }),
-    route("vale-do-cafe-fluminense", "Vale do Café Fluminense", "Cultural", "Rio de Janeiro — Conservatória → Valença → Vassouras", {
+    route("vale-do-cafe-fluminense", "Vale do Café Fluminense", "Cultural", "Rio de Janeiro — rede regional a partir de Barra do Piraí", {
       family: "Vale do Café",
       long: true,
-      roadRefs: ["RJ-143"],
+      roadRefs: ["BR-393", "RJ-137", "RJ-143", "RJ-145", "RJ-121", "RJ-125", "RJ-127"],
       minContinuousKm: 5,
       sourceName: "Turismo RJ / sinalização regional",
       sourceUrl: "https://www.turismo.rj.gov.br/regioes/vale-do-cafe/",
-      note: "Eixo inicial do Vale do Café entre Conservatória, Valença, Barão de Juparanã e Vassouras; o cadastro regional poderá receber novos ramais conforme os percursos forem validados."
+      note: "Rede viária principal com Barra do Piraí como nó de partida: Ipiabas, Conservatória, Valença, Barão de Juparanã, Vassouras, Mendes, Engenheiro Paulo de Frontin, Miguel Pereira e Paty do Alferes."
     }),
     route("caminhos-de-pedra", "Caminhos de Pedra", "Cultural", "Rio Grande do Sul", { sourceName: "Associação Caminhos de Pedra", sourceUrl: "https://www.caminhosdepedra.org.br/", note: "Recorte orientado a partir do acesso pelo entroncamento com a ERS-448." }),
     route("rota-romantica", "Rota Romântica", "Turística", "Rio Grande do Sul", { long: true, roadRefs: ["BR-116", "ERS-235"] }),

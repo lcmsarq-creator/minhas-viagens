@@ -58,6 +58,15 @@
     route("serra-da-macaca", "Serra da Macaca — Estrada Parque Carlos Botelho", "Estrada-parque", "São Paulo", { roadRefs: ["SP-139"] }),
     route("estrada-parque-pantanal", "Estrada Parque Pantanal", "Estrada-parque", "Mato Grosso do Sul", { long: true, roadRefs: ["MS-184", "MS-228"] }),
     route("rio-santos", "Rio–Santos", "Litorânea", "SP e RJ", { long: true, roadRefs: ["BR-101", "SP-055"] }),
+    route("vale-do-cafe-fluminense", "Vale do Café Fluminense", "Cultural", "Rio de Janeiro — Conservatória → Valença → Vassouras", {
+      family: "Vale do Café",
+      long: true,
+      roadRefs: ["RJ-143"],
+      minContinuousKm: 5,
+      sourceName: "Turismo RJ / sinalização regional",
+      sourceUrl: "https://www.turismo.rj.gov.br/regioes/vale-do-cafe/",
+      note: "Eixo inicial do Vale do Café entre Conservatória, Valença, Barão de Juparanã e Vassouras; o cadastro regional poderá receber novos ramais conforme os percursos forem validados."
+    }),
     route("caminhos-de-pedra", "Caminhos de Pedra", "Cultural", "Rio Grande do Sul", { sourceName: "Associação Caminhos de Pedra", sourceUrl: "https://www.caminhosdepedra.org.br/", note: "Recorte orientado a partir do acesso pelo entroncamento com a ERS-448." }),
     route("rota-romantica", "Rota Romântica", "Turística", "Rio Grande do Sul", { long: true, roadRefs: ["BR-116", "ERS-235"] }),
     route("estrada-do-pacifico", "Estrada do Pacífico", "Internacional", "Acre", { long: true, roadRefs: ["BR-317"] }),

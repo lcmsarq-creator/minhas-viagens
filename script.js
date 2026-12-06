@@ -1784,10 +1784,16 @@ function openTripDetails(tripId) {
   els.achievementsTabBtn.classList.remove("active");
   els.tripsTabBtn.setAttribute("aria-selected", "true");
   els.achievementsTabBtn.setAttribute("aria-selected", "false");
-  renderTrips();
+
+  // Abrir detalhes não deve reconstruir o mapa inteiro. As linhas já existem:
+  // basta alterar seus estilos e montar o painel da viagem selecionada.
+  refreshRouteStyles();
+  renderTripDetail();
+  requestAnimationFrame(refreshRoadMapMarkerVisibility);
+
   const sidebar = document.querySelector(".sidebar");
   if (sidebar) sidebar.scrollTop = 0;
-  focusTrip(trip);
+  requestAnimationFrame(() => focusTrip(trip));
 }
 
 function switchSidebarTab(tab) {

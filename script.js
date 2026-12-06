@@ -1061,11 +1061,70 @@ function pointSegmentDistanceKm(point, a, b) {
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
+function buildTripEdgeSpatialIndex(tripLines) {
+  const cellSize = .012;
+  const buckets = new Map();
+  const key = (row, col) => `${row}:${col}`;
+  const add = (row, col, edge) => {
+    const k = key(row, col);
+    const list = buckets.get(k);
+    if (list) list.push(edge);
+    else buckets.set(k, [edge]);
+  };
+
+  for (const route of tripLines) {
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1], b = route[i];
+      const edge = [a, b];
+      const minLat = Math.min(a[0], b[0]) - .002;
+      const maxLat = Math.max(a[0], b[0]) + .002;
+      const minLng = Math.min(a[1], b[1]) - .002;
+      const maxLng = Math.max(a[1], b[1]) + .002;
+      const row0 = Math.floor(minLat / cellSize), row1 = Math.floor(maxLat / cellSize);
+      const col0 = Math.floor(minLng / cellSize), col1 = Math.floor(maxLng / cellSize);
+      for (let row = row0; row <= row1; row++) {
+        for (let col = col0; col <= col1; col++) add(row, col, edge);
+      }
+    }
+  }
+
+  const candidatesFor = (a, b) => {
+    const minLat = Math.min(a[0], b[0]) - .003;
+    const maxLat = Math.max(a[0], b[0]) + .003;
+    const minLng = Math.min(a[1], b[1]) - .003;
+    const maxLng = Math.max(a[1], b[1]) + .003;
+    const row0 = Math.floor(minLat / cellSize), row1 = Math.floor(maxLat / cellSize);
+    const col0 = Math.floor(minLng / cellSize), col1 = Math.floor(maxLng / cellSize);
+    const seen = new Set(), result = [];
+    for (let row = row0; row <= row1; row++) {
+      for (let col = col0; col <= col1; col++) {
+        for (const edge of buckets.get(key(row, col)) || []) {
+          if (seen.has(edge)) continue;
+          seen.add(edge);
+          result.push(edge);
+        }
+      }
+    }
+    return result;
+  };
+
+  return { candidatesFor };
+}
+
+function roadSegmentMatchesTrip(a, b, candidates) {
+  if (!candidates.length) return false;
+  const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  return candidates.some(([x, y]) =>
+    pointSegmentDistanceKm(a, x, y) <= ROAD_MATCH_TOLERANCE_KM &&
+    pointSegmentDistanceKm(b, x, y) <= ROAD_MATCH_TOLERANCE_KM &&
+    pointSegmentDistanceKm(mid, x, y) <= ROAD_MATCH_TOLERANCE_KM
+  );
+}
+
 function matchingRoadSegments(lines, tripLines) {
   const traveled = [];
   let traveledKm = 0;
-  const tripEdges = [];
-  for (const route of tripLines) for (let i = 1; i < route.length; i++) tripEdges.push([route[i - 1], route[i]]);
+  const spatial = buildTripEdgeSpatialIndex(tripLines);
   for (const line of lines) {
     let run = [], runKm = 0;
     const flush = () => {
@@ -1074,9 +1133,31 @@ function matchingRoadSegments(lines, tripLines) {
     };
     for (let i = 1; i < line.length; i++) {
       const a = line[i - 1], b = line[i];
-      const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      const close = tripEdges.some(([x, y]) => pointSegmentDistanceKm(a, x, y) <= ROAD_MATCH_TOLERANCE_KM && pointSegmentDistanceKm(b, x, y) <= ROAD_MATCH_TOLERANCE_KM && pointSegmentDistanceKm(mid, x, y) <= ROAD_MATCH_TOLERANCE_KM);
+      const close = roadSegmentMatchesTrip(a, b, spatial.candidatesFor(a, b));
       if (close) { if (!run.length) run.push(a); run.push(b); runKm += lineLengthKm([a, b]); } else flush();
+    }
+    flush();
+  }
+  return { segments: traveled, traveledKm };
+}
+
+async function matchingRoadSegmentsAsync(lines, tripLines) {
+  const traveled = [];
+  let traveledKm = 0;
+  let processed = 0;
+  const spatial = buildTripEdgeSpatialIndex(tripLines);
+  for (const line of lines) {
+    let run = [], runKm = 0;
+    const flush = () => {
+      if (runKm >= ROAD_MATCH_MIN_KM && run.length > 1) { traveled.push(run); traveledKm += runKm; }
+      run = []; runKm = 0;
+    };
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], b = line[i];
+      const close = roadSegmentMatchesTrip(a, b, spatial.candidatesFor(a, b));
+      if (close) { if (!run.length) run.push(a); run.push(b); runKm += lineLengthKm([a, b]); } else flush();
+      processed += 1;
+      if (processed % 350 === 0) await new Promise(resolve => setTimeout(resolve, 0));
     }
     flush();
   }
@@ -1092,7 +1173,7 @@ async function highwayProgress(descriptor, entry) {
   const cached = await highwayDbGet(HIGHWAY_PROGRESS_STORE, key).catch(() => null);
   if (cached?.version === HIGHWAY_CACHE_VERSION && cached.signature === signature) return cached;
   const tripLines = state.trips.filter(t => ["carro", "moto"].includes(t.mode)).map(tripLatLngs).filter(line => line.length > 1);
-  const matched = matchingRoadSegments(entry.lines, tripLines);
+  const matched = await matchingRoadSegmentsAsync(entry.lines, tripLines);
   const traveledKm = Math.min(entry.totalKm, matched.traveledKm);
   const result = { key, version: HIGHWAY_CACHE_VERSION, signature, totalKm: entry.totalKm, traveledKm, percent: entry.totalKm ? Math.min(100, traveledKm / entry.totalKm * 100) : 0, segments: matched.segments, updatedAt: Date.now() };
   await highwayDbPut(HIGHWAY_PROGRESS_STORE, result).catch(() => {});
@@ -1259,7 +1340,11 @@ async function drawFullHighway(entry, item, descriptor) {
   fitHighwayBounds();
   els.highwayBannerTitle.textContent = roadDisplayLabel(item.label);
   els.highwayBanner.style.borderColor = palette.banner;
-  els.highwayBannerStatus.textContent = "";
+  els.highwayBannerStatus.textContent = "Calculando progresso…";
+
+  // Entrega a rodovia ao usuário antes do cálculo de progresso, evitando
+  // congelar o primeiro frame em aparelhos móveis.
+  await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
   const progress = await highwayProgress(descriptor, entry);
   if (state.highwayKey !== highwayCacheKey(descriptor)) return;
   state.highwayProgressLayer = L.featureGroup(progress.segments.map(line => L.polyline(line, { pane: "fullHighwayMain", color: palette.progress, weight: routeWidth, opacity: 1, interactive: false, smoothFactor: 1.2 }))).addTo(map);
@@ -1269,6 +1354,7 @@ async function drawFullHighway(entry, item, descriptor) {
   els.highwayProgressBar.style.width = `${progress.percent}%`;
   els.highwayProgressBar.style.background = palette.progress;
   els.highwayProgressBar.parentElement.setAttribute("aria-valuenow", String(Math.round(progress.percent)));
+  els.highwayBannerStatus.textContent = "";
   requestAnimationFrame(() => fitHighwayBounds());
 }
 

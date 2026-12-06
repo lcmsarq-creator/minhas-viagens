@@ -1631,11 +1631,48 @@ function renderAchievements() {
 function celebrateConquests(items, tripName) {
   if (!items.length) return;
   clearTimeout(state.achievementTimer);
+
   const labels = items.slice(0, 5).map(item => item.label);
   els.achievementToastTitle.textContent = items.length === 1 ? items[0].label : `${items.length} novas conquistas`;
   els.achievementToastSubtitle.textContent = `${labels.join(" · ")}${items.length > 5 ? ` · +${items.length - 5}` : ""}${tripName ? ` — ${tripName}` : ""}`;
-  els.achievementToast.classList.remove("hidden");
-  state.achievementTimer = setTimeout(() => els.achievementToast.classList.add("hidden"), 3800);
+
+  let confetti = els.achievementToast.querySelector(".achievement-confetti");
+  if (!confetti) {
+    confetti = document.createElement("div");
+    confetti.className = "achievement-confetti";
+    confetti.setAttribute("aria-hidden", "true");
+    els.achievementToast.appendChild(confetti);
+  }
+  confetti.replaceChildren();
+
+  const particleVectors = [
+    [-128,-84,-44], [-103,-118,28], [-65,-137,74], [-23,-128,116],
+    [34,-142,152], [78,-112,198], [118,-76,241], [139,-27,278],
+    [132,34,318], [102,82,356], [61,116,402], [14,132,446],
+    [-39,121,493], [-86,93,535], [-121,52,574], [-139,5,620]
+  ];
+  particleVectors.forEach(([x, y, rotation], index) => {
+    const particle = document.createElement("i");
+    particle.style.setProperty("--x", `${x}px`);
+    particle.style.setProperty("--y", `${y}px`);
+    particle.style.setProperty("--r", `${rotation}deg`);
+    particle.style.setProperty("--delay", `${(index % 4) * 35}ms`);
+    particle.dataset.shape = index % 3 === 0 ? "dot" : index % 3 === 1 ? "bar" : "diamond";
+    confetti.appendChild(particle);
+  });
+
+  els.achievementToast.classList.remove("hidden", "is-leaving", "is-celebrating");
+  void els.achievementToast.offsetWidth;
+  els.achievementToast.classList.add("is-celebrating");
+
+  state.achievementTimer = setTimeout(() => {
+    els.achievementToast.classList.remove("is-celebrating");
+    els.achievementToast.classList.add("is-leaving");
+    state.achievementTimer = setTimeout(() => {
+      els.achievementToast.classList.add("hidden");
+      els.achievementToast.classList.remove("is-leaving");
+    }, 480);
+  }, 4600);
 }
 
 function showTripList() {
